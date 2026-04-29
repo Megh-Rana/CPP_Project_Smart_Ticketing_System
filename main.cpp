@@ -4,6 +4,7 @@
 #include <vector>
 #include <iomanip>
 #include <ctime>
+#include <algorithm>
 using namespace std;
 
 struct Ticket {
@@ -154,11 +155,24 @@ User* loginUser() {
 double calculateFare(const string& from, const string& to) {
     vector<string> routes = {"Vijaynagar", "Ranip", "Sabarmati", "Shahpur", "Old Wadaj", "Vadaj", "Usmanpura", "Mithakhali", "Navrangpura", "CEPT", "IIM", "Vastrapur", "Bodakdev", "Thaltej", "Prahlad Nagar", "Satellite"};
     
-    int fromIdx = -1, toIdx = -1;
-    for (int i = 0; i < routes.size(); i++) {
-        if (routes[i] == from) fromIdx = i;
-        if (routes[i] == to) toIdx = i;
-    }
+    auto resolveStop = [&](const string& s) -> int {
+        // try numeric input first
+        try {
+            int n = stoi(s);
+            if (n >= 1 && n <= (int)routes.size()) return n - 1;
+        } catch (...) {}
+        // case-insensitive name match
+        string sl = s;
+        transform(sl.begin(), sl.end(), sl.begin(), ::tolower);
+        for (int i = 0; i < (int)routes.size(); i++) {
+            string rl = routes[i];
+            transform(rl.begin(), rl.end(), rl.begin(), ::tolower);
+            if (rl == sl) return i;
+        }
+        return -1;
+    };
+
+    int fromIdx = resolveStop(from), toIdx = resolveStop(to);
     
     if (fromIdx == -1 || toIdx == -1) return -1;
     
@@ -183,43 +197,52 @@ void displayRoutes() {
 }
 
 void bookTicket(User& user) {
+    vector<string> routes = {"Vijaynagar", "Ranip", "Sabarmati", "Shahpur", "Old Wadaj", "Vadaj", "Usmanpura", "Mithakhali", "Navrangpura", "CEPT", "IIM", "Vastrapur", "Bodakdev", "Thaltej", "Prahlad Nagar", "Satellite"};
+    auto resolveStop = [&](const string& s) -> int {
+        try { int n = stoi(s); if (n >= 1 && n <= (int)routes.size()) return n - 1; } catch (...) {}
+        string sl = s; transform(sl.begin(), sl.end(), sl.begin(), ::tolower);
+        for (int i = 0; i < (int)routes.size(); i++) {
+            string rl = routes[i]; transform(rl.begin(), rl.end(), rl.begin(), ::tolower);
+            if (rl == sl) return i;
+        }
+        return -1;
+    };
+
     displayRoutes();
     string from, to;
-    cout << "\nEnter boarding stop: ";
+    cout << "\nEnter boarding stop (name or number): ";
     cin.ignore();
     getline(cin, from);
-    cout << "Enter destination stop: ";
+    cout << "Enter destination stop (name or number): ";
     getline(cin, to);
-    
-    double fare = calculateFare(from, to);
-    if (fare == -1) {
-        cout << "Invalid route.\n";
-        return;
-    }
-    
+
+    int fromIdx = resolveStop(from), toIdx = resolveStop(to);
+    if (fromIdx == -1 || toIdx == -1) { cout << "Invalid stop. Please use the name or number from the list.\n"; return; }
+    if (fromIdx == toIdx) { cout << "Boarding and destination cannot be the same.\n"; return; }
+
+    string fromName = routes[fromIdx], toName = routes[toIdx];
+    double fare = calculateFare(fromName, toName);
+
     if (user.hasPass) {
         cout << "Using pass. No fare deducted.\n";
         fare = 0.0;
     } else {
-        if (user.balance < fare) {
-            cout << "Insufficient balance. Please recharge.\n";
-            return;
-        }
+        if (user.balance < fare) { cout << "Insufficient balance. Please recharge.\n"; return; }
         user.balance -= fare;
     }
-    
+
     Ticket ticket;
-    ticket.from = from;
-    ticket.to = to;
+    ticket.from = fromName;
+    ticket.to = toName;
     ticket.fare = fare;
     string datetime = getCurrentDateTime();
     ticket.date = datetime.substr(0, 10);
     ticket.time = datetime.substr(11);
     user.history.push_back(ticket);
-    
+
     saveUser(user);
     cout << "\nTicket booked successfully!\n";
-    cout << "From: " << from << " To: " << to << endl;
+    cout << "From: " << fromName << " To: " << toName << endl;
     cout << "Fare: Rs. " << fare << endl;
     cout << "Remaining balance: Rs. " << user.balance << endl;
 }
